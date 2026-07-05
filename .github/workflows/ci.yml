@@ -45,7 +45,7 @@ jobs:
           if [ -f api/requirements-dev.txt ]; then pip install -r api/requirements-dev.txt; fi
           pip install pytest
       - name: Run pytest (allow zero tests collected)
-        run: pytest api/ -p no:cacheprovider --no-header || [ $? -eq 5 ]
+        run: pytest api/ evals/ -p no:cacheprovider --no-header || [ $? -eq 5 ]
 
   frontend-build:
     runs-on: ubuntu-latest

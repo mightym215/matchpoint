@@ -72,6 +72,17 @@ means adding one dispatch function, not touching route handlers.
 | **Agenda** (`agents/agenda.py`) | `get_pair_context`, `send_email` | Once a coordinator approves a proposed pair, drafts a first-meeting agenda (opening, talking points, action items) grounded only in both profiles and the mentee's stated goals. |
 | **Nudge** (`agents/nudge.py`) | `get_stale_pairs`, `get_interaction_history`, `send_email` | Runs on a schedule, finds pairs with no logged activity in 30 days, and drafts a check-in referencing their actual history — never invented meetings. |
 
+**Why no LangChain.** Every agent calls the Anthropic SDK directly — the
+prompt, the tool functions, the JSON parsing, and the retry/validation logic
+are all plain Python, not a framework's abstraction over them. For three
+agents with different shapes (batch-score-and-rank, single-context-draft,
+schedule-triggered-scan), a framework's generic agent loop buys less than
+it costs: it obscures exactly what request is sent for a given input, and
+adds a dependency whose internals aren't mine to reason about when the
+prompt needs to change. Writing the loop directly means every request/
+response pair is inspectable in the `agent_runs` table with no framework
+layer to look through.
+
 **Why structured outputs.** Every LLM call that feeds the database asks for
 JSON only and validates the response against a Pydantic model
 (`MatchScore`, `Agenda`, `NudgeDraft`) before anything is persisted. A
@@ -86,9 +97,16 @@ API — nothing goes out automatically. See the Guardrails in `CLAUDE.md`.
 
 **Observability.** Every agent run (matcher batch, agenda draft, nudge
 draft) writes a row to `agent_runs` with its input, output, token count, and
-latency. That table is what the dashboard's "Recent agent runs" panel reads
-and what makes the tokens/latency numbers in this README's evaluation
-section reproducible rather than anecdotal.
+latency. That table is what the dashboard's "Agent activity" panel reads,
+down to the full input/output trace behind each run — not a summary of it.
+
+**Verified against a live run.** On 2026-07-05, a real matcher run against
+the live Claude API scored all 499 candidate pairs from 25 unmatched
+mentors × 26 unmatched mentees (post availability-prefilter), using
+226,680 tokens over ~14 minutes, and greedily assigned 25 non-conflicting
+proposed pairs — each with a rationale grounded in the actual profile data,
+inspectable end-to-end in the dashboard's Agent activity trace. That run is
+what's in the screenshot below.
 
 ## Evaluation
 
@@ -108,32 +126,33 @@ python -m evals.label_pairs --labeler "your name"  # hand-label ~50 pairs (inter
 python -m evals.match_eval                         # scores them, writes the report
 ```
 
-> **⚠️ Illustrative example — not yet run on real data.** The table below
-> shows the *shape* of a `match_eval.py` report, with placeholder numbers,
-> so this section isn't blank while hand-labeling is in progress
-> (`evals/label_pairs.py` deliberately never consults the LLM, so labels
-> stay an independent signal). It is replaced with the real
-> `evals/reports/match_eval_latest.md` — committed, not hand-edited — the
-> first time the three commands above are run to completion.
+> This is an early run against a small initial label set (13 pairs) — enough
+> to prove the harness end-to-end, not yet enough for tight confidence
+> intervals. `precision@20` correctly reports `n/a` rather than silently
+> computing over fewer than 20 pairs (an early bug in `compute_metrics` did
+> exactly that — fixed once caught). More labels via `evals/label_pairs.py`
+> narrow this further; this table is replaced by the real
+> `evals/reports/match_eval_latest.md` every time it's re-run.
 
 <!-- BEGIN MATCH_EVAL_REPORT -->
-*Example shape only — replace by running the harness:*
-
-Labeled pairs scored: 30
-Accuracy (score ≥ 6 predicts "good"): 80%
+Labeled pairs scored: 13 (5 good, 8 bad)
+Accuracy (score ≥ 6 predicts "good"): 69.2%
 
 | k | precision |
 |---|---|
-| 5 | 100% |
-| 10 | 90% |
-| 20 | 75% |
+| 5 | 60.0% |
+| 10 | 40.0% |
+| 20 | n/a (fewer than 20 labels) |
 
 | score | good | bad |
 |---|---|---|
-| 1-3 | 0 | 5 |
-| 4-6 | 3 | 3 |
-| 7-8 | 8 | 2 |
-| 9-10 | 9 | 0 |
+| 2 | 1 | 2 |
+| 3 | 1 | 2 |
+| 4 | 0 | 2 |
+| 5 | 1 | 1 |
+| 6 | 0 | 1 |
+| 7 | 1 | 0 |
+| 8 | 1 | 0 |
 <!-- END MATCH_EVAL_REPORT -->
 
 ## Local quickstart

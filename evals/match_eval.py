@@ -67,10 +67,11 @@ def compute_metrics(scores: list[MatchScore], label_map: LabelMap) -> dict:
     ranked = sorted(rows, key=lambda r: r["score"], reverse=True)
     precision_at_k = {}
     for k in K_VALUES:
+        if len(ranked) < k:
+            precision_at_k[k] = None
+            continue
         top = ranked[:k]
-        precision_at_k[k] = (
-            sum(1 for r in top if r["label"] == EvalLabelValue.good) / len(top) if top else None
-        )
+        precision_at_k[k] = sum(1 for r in top if r["label"] == EvalLabelValue.good) / len(top)
 
     distribution: dict[int, dict[str, int]] = defaultdict(lambda: {"good": 0, "bad": 0})
     for r in rows:
