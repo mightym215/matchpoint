@@ -9,13 +9,12 @@ prefilter (keeps token cost sane) -> LLM scores the surviving candidates
 """
 
 import json
-import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from llm.client import LLMClient, get_client
+from llm.client import LLMClient, LLMUsage, get_client, parse_json_response
 from models import AgentName, AgentRun, Pair, PairStatus, Profile, Role, User
 
 _SYSTEM_PROMPT = """You are a mentorship-matching scoring engine for a university \
@@ -28,8 +27,6 @@ profiles; never invent facts not present in them.
 Respond with ONLY a JSON array, one object per pair, in the same order as given, \
 each with exactly these keys: mentor_id (int), mentee_id (int), score (int 1-10), \
 rationale (string, 1-2 sentences). No prose before or after the JSON."""
-
-_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
 
 
 class ProfileSnapshot(BaseModel):
@@ -54,17 +51,6 @@ class MatchScore(BaseModel):
     mentee_id: int
     score: int = Field(ge=1, le=10)
     rationale: str
-
-
-@dataclass
-class LLMUsage:
-    input_tokens: int
-    output_tokens: int
-    latency_ms: int
-
-    @property
-    def total_tokens(self) -> int:
-        return self.input_tokens + self.output_tokens
 
 
 @dataclass
@@ -188,12 +174,7 @@ def _build_prompt(candidates: list[CandidatePair]) -> str:
 
 
 def _parse_scores(text: str, expected: set[tuple[int, int]]) -> list[MatchScore]:
-    cleaned = _FENCE_RE.sub("", text.strip()).strip()
-    try:
-        raw = json.loads(cleaned)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Matcher LLM did not return valid JSON: {text[:500]!r}") from e
-
+    raw = parse_json_response(text)
     scores = [MatchScore(**item) for item in raw]
     got = {(s.mentor_id, s.mentee_id) for s in scores}
     if got != expected:

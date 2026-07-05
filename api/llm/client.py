@@ -1,7 +1,10 @@
 """Thin wrapper around the Anthropic SDK so every LLM call in the codebase
-goes through one place (model swap, token/latency capture, etc.)."""
+goes through one place (model swap, token/latency capture, structured JSON
+parsing, etc.)."""
 
+import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -10,10 +13,37 @@ from anthropic import Anthropic
 
 DEFAULT_MODEL = "claude-sonnet-4-6"
 
+_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
+
+
+def strip_code_fence(text: str) -> str:
+    """Strip a ```json ... ``` (or bare ```) fence an LLM sometimes wraps
+    structured output in, despite being told not to."""
+    return _FENCE_RE.sub("", text.strip()).strip()
+
+
+def parse_json_response(text: str) -> Any:
+    cleaned = strip_code_fence(text)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"LLM did not return valid JSON: {text[:500]!r}") from e
+
 
 @dataclass
 class LLMResult:
     text: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int
+
+    @property
+    def total_tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+
+@dataclass
+class LLMUsage:
     input_tokens: int
     output_tokens: int
     latency_ms: int

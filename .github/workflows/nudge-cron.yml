@@ -1,0 +1,17 @@
+name: Nudge Cron
+
+on:
+  schedule:
+    - cron: "0 13 * * *" # 13:00 UTC daily
+  workflow_dispatch: {}
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger nudge agent
+        run: |
+          curl -sf -X POST "${{ secrets.MATCHPOINT_API_URL }}/agents/nudge/run" \
+            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            -d '{"dry_run": false}'

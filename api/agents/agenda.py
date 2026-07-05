@@ -6,14 +6,13 @@ dry_run=False is explicitly passed by the caller.
 """
 
 import json
-import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from agents.matcher import ProfileSnapshot, get_profile
-from llm.client import LLMClient, get_client
+from llm.client import LLMClient, LLMUsage, get_client, parse_json_response
 from models import AgentName, AgentRun, Interaction, InteractionType, Pair, User
 from notify import send_email
 
@@ -30,8 +29,6 @@ mentee's stated goals
 - "action_items": an array of 2-3 concrete next-step strings for after the meeting
 No prose before or after the JSON."""
 
-_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
-
 
 class PairContext(BaseModel):
     pair_id: int
@@ -46,17 +43,6 @@ class Agenda(BaseModel):
     opening: str
     talking_points: list[str] = Field(min_length=1)
     action_items: list[str] = Field(min_length=1)
-
-
-@dataclass
-class LLMUsage:
-    input_tokens: int
-    output_tokens: int
-    latency_ms: int
-
-    @property
-    def total_tokens(self) -> int:
-        return self.input_tokens + self.output_tokens
 
 
 @dataclass
@@ -111,12 +97,7 @@ def _build_prompt(context: PairContext) -> str:
 
 
 def _parse_agenda(text: str) -> Agenda:
-    cleaned = _FENCE_RE.sub("", text.strip()).strip()
-    try:
-        raw = json.loads(cleaned)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Agenda LLM did not return valid JSON: {text[:500]!r}") from e
-    return Agenda(**raw)
+    return Agenda(**parse_json_response(text))
 
 
 def generate_agenda(

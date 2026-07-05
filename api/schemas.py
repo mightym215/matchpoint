@@ -146,3 +146,20 @@ class DashboardSummaryResponse(BaseModel):
     proposed_pairs: list[PairSummary]
     stale_pairs: list[PairSummary]
     recent_agent_runs: list[AgentRunSummary]
+
+
+class NudgeRunRequest(BaseModel):
+    dry_run: bool = True
+    days: int = 30
+
+
+class NudgeResultResponse(BaseModel):
+    pair_id: int
+    subject: str
+    body: str
+    emailed: bool
+
+
+class NudgeRunResponse(BaseModel):
+    dry_run: bool
+    nudges: list[NudgeResultResponse]
