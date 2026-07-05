@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ruff
+        run: pip install ruff
+      - name: Run ruff
+        run: ruff check api/
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install mypy and dependencies
+        run: |
+          pip install mypy
+          if [ -f api/requirements.txt ]; then pip install -r api/requirements.txt; fi
+      - name: Run mypy (loose mode, non-blocking)
+        continue-on-error: true
+        run: mypy api/ --ignore-missing-imports
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          if [ -f api/requirements.txt ]; then pip install -r api/requirements.txt; fi
+          if [ -f api/requirements-dev.txt ]; then pip install -r api/requirements-dev.txt; fi
+          pip install pytest
+      - name: Run pytest (allow zero tests collected)
+        run: pytest api/ -p no:cacheprovider --no-header || [ $? -eq 5 ]
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Build
+        working-directory: web
+        run: npm run build

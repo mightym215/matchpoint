@@ -1,0 +1,18 @@
+[project]
+name = "matchpoint-api"
+version = "0.1.0"
+description = "MatchPoint API - agentic mentorship-matching backend"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+disallow_untyped_defs = false
+warn_unused_ignores = false

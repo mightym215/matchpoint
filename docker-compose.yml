@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: matchpoint
+      POSTGRES_USER: matchpoint
+      POSTGRES_PASSWORD: matchpoint
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  api:
+    build:
+      context: ./api
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://matchpoint:matchpoint@db:5432/matchpoint
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./web
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+
+volumes:
+  db_data:
