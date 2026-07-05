@@ -1,0 +1,50 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+#
+# Deploys the API (with Postgres) and the Next.js frontend on Render's free
+# tier. The scheduled nudge run is handled by .github/workflows/nudge-cron.yml
+# (GitHub Actions), not a Render cron job, so it isn't declared here.
+#
+# After connecting this repo as a Blueprint, set the `sync: false` env vars
+# below in the Render dashboard (they're secrets, so they can't live in git).
+#
+# Gotcha: NEXT_PUBLIC_API_URL is inlined into the frontend at `npm run build`
+# time, not read at runtime. If matchpoint-api's URL changes, trigger a
+# manual deploy of matchpoint-web afterwards so the new value gets baked in.
+
+databases:
+  - name: matchpoint-db
+    plan: free
+
+services:
+  - type: web
+    name: matchpoint-api
+    runtime: docker
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: matchpoint-db
+          property: connectionString
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-4-6
+      - key: CRON_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: "MatchPoint <no-reply@matchpoint.dev>"
+
+  - type: web
+    name: matchpoint-web
+    runtime: docker
+    dockerContext: ./web
+    dockerfilePath: ./web/Dockerfile
+    plan: free
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://matchpoint-api.onrender.com

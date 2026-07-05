@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from agents.agenda import run_agenda_agent
+from agents.orchestrator import dispatch_agenda
 from db import get_db
 from deps import require_coordinator
 from models import Interaction, Pair, PairStatus, User
@@ -34,7 +34,7 @@ def approve_pair(
     pair.status = PairStatus.accepted
     db.flush()
 
-    result = run_agenda_agent(db, pair_id=pair_id, dry_run=body.dry_run)
+    result = dispatch_agenda(db, pair_id=pair_id, dry_run=body.dry_run)
 
     return PairApproveResponse(
         pair_id=pair_id,

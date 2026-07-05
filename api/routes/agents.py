@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from agents.matcher import run_matcher
-from agents.nudge import run_nudge_agent
+from agents.orchestrator import dispatch_match, dispatch_nudge
 from db import get_db
 from deps import require_coordinator, require_cron_or_coordinator
 from models import User
@@ -24,7 +23,7 @@ def run_match(
     db: Session = Depends(get_db),
     coordinator: User = Depends(require_coordinator),
 ) -> MatchRunResponse:
-    result = run_matcher(db, dry_run=body.dry_run)
+    result = dispatch_match(db, dry_run=body.dry_run)
     return MatchRunResponse(
         dry_run=result.dry_run,
         proposed_pairs=[
@@ -46,7 +45,7 @@ def run_nudge(
     db: Session = Depends(get_db),
     _: None = Depends(require_cron_or_coordinator),
 ) -> NudgeRunResponse:
-    result = run_nudge_agent(db, days=body.days, dry_run=body.dry_run)
+    result = dispatch_nudge(db, days=body.days, dry_run=body.dry_run)
     return NudgeRunResponse(
         dry_run=result.dry_run,
         nudges=[
