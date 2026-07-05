@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { PrecisionChart, ScoreDistributionChart } from "./charts";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TOKEN_KEY = "matchpoint_coordinator_token";
+
+const AGENT_COLORS: Record<string, string> = {
+  matcher: "var(--chart-blue)",
+  agenda: "var(--chart-aqua)",
+  nudge: "var(--chart-yellow)",
+};
 
 type UnmatchedUser = {
   user_id: number;
@@ -24,7 +31,10 @@ type PairSummary = {
 };
 
 type AgentRunSummary = {
+  id: number;
   agent: string;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
   tokens: number | null;
   latency_ms: number | null;
   created_at: string;
@@ -38,14 +48,36 @@ type DashboardSummary = {
   recent_agent_runs: AgentRunSummary[];
 };
 
+type EvalSummary = {
+  generated_at: string;
+  good_threshold: number;
+  total: number;
+  accuracy: number;
+  precision_at_k: { k: number; precision: number | null }[];
+  distribution: { score: number; good: number; bad: number }[];
+};
+
+function AgentDot({ agent }: { agent: string }) {
+  return (
+    <span
+      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: AGENT_COLORS[agent] ?? "var(--chart-muted, #898781)" }}
+      aria-hidden
+    />
+  );
+}
+
 export default function DashboardPage() {
   const [token, setToken] = useState<string | null>(null);
   const [tokenInput, setTokenInput] = useState("");
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [evalSummary, setEvalSummary] = useState<EvalSummary | null>(null);
+  const [evalPending, setEvalPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [runningMatch, setRunningMatch] = useState(false);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [expandedRunId, setExpandedRunId] = useState<number | null>(null);
 
   useEffect(() => {
     const stored = localStorage.getItem(TOKEN_KEY);
@@ -53,7 +85,10 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (token) fetchSummary(token);
+    if (token) {
+      fetchSummary(token);
+      fetchEvalSummary(token);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -73,6 +108,24 @@ export default function DashboardPage() {
     }
   }
 
+  async function fetchEvalSummary(bearerToken: string) {
+    try {
+      const res = await fetch(`${API_URL}/evals/summary`, {
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      });
+      if (res.status === 404) {
+        setEvalPending(true);
+        setEvalSummary(null);
+        return;
+      }
+      if (!res.ok) return;
+      setEvalPending(false);
+      setEvalSummary(await res.json());
+    } catch {
+      // Eval metrics are a bonus panel — a failure here shouldn't block the rest of the dashboard.
+    }
+  }
+
   function handleTokenSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmed = tokenInput.trim();
@@ -84,6 +137,7 @@ export default function DashboardPage() {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setSummary(null);
+    setEvalSummary(null);
   }
 
   async function handleRunMatch() {
@@ -145,7 +199,7 @@ export default function DashboardPage() {
           />
           <button
             type="submit"
-            className="rounded bg-neutral-900 p-2 font-medium text-white dark:bg-white dark:text-neutral-900"
+            className="mt-2 rounded bg-neutral-900 p-2 font-medium text-white transition-colors hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
             Continue
           </button>
@@ -169,18 +223,20 @@ export default function DashboardPage() {
         </p>
       )}
 
-      {loading && !summary && <p>Loading...</p>}
+      {loading && !summary && <p className="text-sm text-neutral-500">Loading...</p>}
 
       {summary && (
-        <>
+        <div className="fade-in flex flex-col gap-8">
           <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {Object.entries(summary.counts).map(([key, value]) => (
               <div
                 key={key}
-                className="rounded border border-neutral-300 p-4 dark:border-neutral-700"
+                className="rounded border border-neutral-300 p-4 transition-shadow hover:shadow-sm dark:border-neutral-700"
               >
-                <p className="text-2xl font-bold">{value}</p>
-                <p className="text-xs uppercase text-neutral-500">{key.replace(/_/g, " ")}</p>
+                <p className="text-2xl font-semibold tabular-nums">{value}</p>
+                <p className="text-xs uppercase tracking-wide text-neutral-500">
+                  {key.replace(/_/g, " ")}
+                </p>
               </div>
             ))}
           </section>
@@ -191,7 +247,7 @@ export default function DashboardPage() {
               <button
                 onClick={handleRunMatch}
                 disabled={runningMatch}
-                className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+                className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
               >
                 {runningMatch ? "Running matcher..." : "Run matcher"}
               </button>
@@ -220,7 +276,7 @@ export default function DashboardPage() {
                 {summary.proposed_pairs.map((pair) => (
                   <li
                     key={pair.pair_id}
-                    className="rounded border border-neutral-300 p-4 dark:border-neutral-700"
+                    className="rounded border border-neutral-300 p-4 transition-shadow hover:shadow-sm dark:border-neutral-700"
                   >
                     <div className="flex items-center justify-between gap-4">
                       <Link href={`/pair/${pair.pair_id}`} className="font-medium hover:underline">
@@ -229,7 +285,7 @@ export default function DashboardPage() {
                       <button
                         onClick={() => handleApprove(pair.pair_id)}
                         disabled={approvingId === pair.pair_id}
-                        className="shrink-0 rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+                        className="shrink-0 rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                       >
                         {approvingId === pair.pair_id ? "Approving..." : "Approve"}
                       </button>
@@ -261,33 +317,88 @@ export default function DashboardPage() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-semibold">Recent agent runs</h2>
+            <h2 className="text-xl font-semibold">Match quality</h2>
+            {evalPending ? (
+              <p className="text-sm text-neutral-500">
+                No eval report committed yet. Run{" "}
+                <code className="rounded bg-neutral-200 px-1 dark:bg-neutral-800">
+                  python -m evals.match_eval
+                </code>{" "}
+                after hand-labeling some pairs.
+              </p>
+            ) : evalSummary ? (
+              <>
+                <p className="text-xs text-neutral-500">
+                  {evalSummary.total} hand-labeled pairs scored &middot; accuracy{" "}
+                  {(evalSummary.accuracy * 100).toFixed(0)}% (score &ge; {evalSummary.good_threshold}{" "}
+                  predicts good) &middot; generated{" "}
+                  {new Date(evalSummary.generated_at).toLocaleDateString()}
+                </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <PrecisionChart data={evalSummary.precision_at_k} />
+                  <ScoreDistributionChart data={evalSummary.distribution} />
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-neutral-500">Loading eval report...</p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <h2 className="text-xl font-semibold">Agent activity</h2>
             {summary.recent_agent_runs.length === 0 ? (
               <p className="text-sm text-neutral-500">No agent runs yet.</p>
             ) : (
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-300 dark:border-neutral-700">
-                    <th className="py-1 pr-4">Agent</th>
-                    <th className="py-1 pr-4">Tokens</th>
-                    <th className="py-1 pr-4">Latency (ms)</th>
-                    <th className="py-1">When</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.recent_agent_runs.map((run, i) => (
-                    <tr key={i} className="border-b border-neutral-100 dark:border-neutral-900">
-                      <td className="py-1 pr-4">{run.agent}</td>
-                      <td className="py-1 pr-4">{run.tokens ?? "-"}</td>
-                      <td className="py-1 pr-4">{run.latency_ms ?? "-"}</td>
-                      <td className="py-1">{new Date(run.created_at).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ul className="flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800">
+                {summary.recent_agent_runs.map((run) => {
+                  const expanded = expandedRunId === run.id;
+                  return (
+                    <li key={run.id}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRunId(expanded ? null : run.id)}
+                        className="flex w-full items-center gap-3 py-2 text-left text-sm hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                      >
+                        <AgentDot agent={run.agent} />
+                        <span className="w-16 shrink-0 font-medium capitalize">{run.agent}</span>
+                        <span className="w-20 shrink-0 tabular-nums text-neutral-500">
+                          {run.tokens ?? "-"} tok
+                        </span>
+                        <span className="w-24 shrink-0 tabular-nums text-neutral-500">
+                          {run.latency_ms ?? "-"} ms
+                        </span>
+                        <span className="flex-1 text-neutral-500">
+                          {new Date(run.created_at).toLocaleString()}
+                        </span>
+                        <span className="shrink-0 text-neutral-400">{expanded ? "-" : "+"}</span>
+                      </button>
+                      {expanded && (
+                        <div className="fade-in grid grid-cols-1 gap-3 pb-3 pl-6 sm:grid-cols-2">
+                          <div>
+                            <p className="mb-1 text-xs font-medium uppercase text-neutral-500">
+                              Input
+                            </p>
+                            <pre className="overflow-x-auto rounded bg-neutral-100 p-2 text-xs dark:bg-neutral-900">
+                              {JSON.stringify(run.input, null, 2)}
+                            </pre>
+                          </div>
+                          <div>
+                            <p className="mb-1 text-xs font-medium uppercase text-neutral-500">
+                              Output
+                            </p>
+                            <pre className="overflow-x-auto rounded bg-neutral-100 p-2 text-xs dark:bg-neutral-900">
+                              {JSON.stringify(run.output, null, 2)}
+                            </pre>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </section>
-        </>
+        </div>
       )}
     </main>
   );

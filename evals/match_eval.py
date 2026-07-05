@@ -3,14 +3,16 @@
 Loads hand-labeled mentor/mentee pairs from eval_labels, runs the matcher's
 real scoring function (score_candidates — the same code path production
 matching uses) against them, and reports precision@k, accuracy against the
-labels, and the score distribution. Writes a markdown report to
-evals/reports/match_eval_latest.md so every metric in the README is
-reproducible by re-running this script.
+labels, and the score distribution. Writes a markdown report AND a JSON
+sibling to evals/reports/ so every metric in the README (and the dashboard's
+Match Quality panel, via GET /evals/summary) is reproducible by re-running
+this one script.
 
 Usage:
     python -m evals.match_eval
 """
 
+import json
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -27,6 +29,7 @@ K_VALUES = [5, 10, 20]
 
 REPORT_DIR = Path(__file__).resolve().parent / "reports"
 REPORT_PATH = REPORT_DIR / "match_eval_latest.md"
+REPORT_JSON_PATH = REPORT_DIR / "match_eval_latest.json"
 
 
 LabelMap = dict[tuple[int, int], EvalLabelValue]
@@ -74,6 +77,8 @@ def compute_metrics(scores: list[MatchScore], label_map: LabelMap) -> dict:
         distribution[r["score"]][r["label"].value] += 1
 
     return {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "good_threshold": GOOD_THRESHOLD,
         "total": total,
         "accuracy": accuracy,
         "precision_at_k": precision_at_k,
@@ -85,7 +90,7 @@ def render_report(metrics: dict) -> str:
     lines = [
         "# Match Eval Report",
         "",
-        f"Generated: {datetime.now(UTC).isoformat()}",
+        f"Generated: {metrics['generated_at']}",
         "",
         f"Labeled pairs scored: {metrics['total']}",
         f"Accuracy (score >= {GOOD_THRESHOLD} predicts \"good\"): {metrics['accuracy']:.1%}",
@@ -127,9 +132,11 @@ def main() -> None:
 
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         REPORT_PATH.write_text(report)
+        REPORT_JSON_PATH.write_text(json.dumps(metrics, indent=2) + "\n")
 
         print(report)
         print(f"Report written to {REPORT_PATH}")
+        print(f"JSON metrics written to {REPORT_JSON_PATH}")
     finally:
         db.close()
 

@@ -134,7 +134,10 @@ class UnmatchedUserSummary(BaseModel):
 
 
 class AgentRunSummary(BaseModel):
+    id: int
     agent: AgentName
+    input: dict
+    output: dict
     tokens: int | None
     latency_ms: int | None
     created_at: datetime
@@ -163,3 +166,23 @@ class NudgeResultResponse(BaseModel):
 class NudgeRunResponse(BaseModel):
     dry_run: bool
     nudges: list[NudgeResultResponse]
+
+
+class PrecisionAtK(BaseModel):
+    k: int
+    precision: float | None
+
+
+class ScoreDistributionBucket(BaseModel):
+    score: int
+    good: int
+    bad: int
+
+
+class EvalSummaryResponse(BaseModel):
+    generated_at: datetime
+    good_threshold: int
+    total: int
+    accuracy: float
+    precision_at_k: list[PrecisionAtK]
+    distribution: list[ScoreDistributionBucket]

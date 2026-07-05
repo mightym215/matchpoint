@@ -5,12 +5,33 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* dataviz palette (validated via dataviz skill's validate_palette.js) */
+  --chart-grid: #e1e0d9;
+  --chart-baseline: #c3c2b7;
+  --chart-muted: #898781;
+  /* categorical, fixed order: matcher / agenda / nudge */
+  --chart-blue: #2a78d6;
+  --chart-aqua: #1baf7a;
+  --chart-yellow: #eda100;
+  /* status: eval label outcome */
+  --chart-good: #0ca30c;
+  --chart-bad: #d03b3b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+
+    --chart-grid: #2c2c2a;
+    --chart-baseline: #383835;
+    --chart-muted: #898781;
+    --chart-blue: #3987e5;
+    --chart-aqua: #199e70;
+    --chart-yellow: #c98500;
+    --chart-good: #0ca30c;
+    --chart-bad: #e66767;
   }
 }
 
@@ -23,5 +44,26 @@ body {
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fade-in {
+  animation: fadeIn 250ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in {
+    animation: none;
   }
 }

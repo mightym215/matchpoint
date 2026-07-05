@@ -72,7 +72,10 @@ def dashboard_summary(
         stale_pairs=_pair_summaries(db, PairStatus.stale),
         recent_agent_runs=[
             AgentRunSummary(
+                id=run.id,
                 agent=run.agent,
+                input=run.input,
+                output=run.output,
                 tokens=run.tokens,
                 latency_ms=run.latency_ms,
                 created_at=run.created_at,

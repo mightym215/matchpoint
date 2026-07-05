@@ -108,16 +108,32 @@ python -m evals.label_pairs --labeler "your name"  # hand-label ~50 pairs (inter
 python -m evals.match_eval                         # scores them, writes the report
 ```
 
-> **Metrics pending.** This report needs a real `ANTHROPIC_API_KEY` and
-> human-judged labels (`evals/label_pairs.py` deliberately never consults
-> the LLM, so the labels stay an independent signal to score it against) —
-> both are a human-in-the-loop step, not something to fake here. Run the
-> three commands above and commit the resulting
-> `evals/reports/match_eval_latest.md`; the table below updates from that
-> file.
+> **⚠️ Illustrative example — not yet run on real data.** The table below
+> shows the *shape* of a `match_eval.py` report, with placeholder numbers,
+> so this section isn't blank while hand-labeling is in progress
+> (`evals/label_pairs.py` deliberately never consults the LLM, so labels
+> stay an independent signal). It is replaced with the real
+> `evals/reports/match_eval_latest.md` — committed, not hand-edited — the
+> first time the three commands above are run to completion.
 
 <!-- BEGIN MATCH_EVAL_REPORT -->
-*(no eval report committed yet — see reproduction steps above)*
+*Example shape only — replace by running the harness:*
+
+Labeled pairs scored: 30
+Accuracy (score ≥ 6 predicts "good"): 80%
+
+| k | precision |
+|---|---|
+| 5 | 100% |
+| 10 | 90% |
+| 20 | 75% |
+
+| score | good | bad |
+|---|---|---|
+| 1-3 | 0 | 5 |
+| 4-6 | 3 | 3 |
+| 7-8 | 8 | 2 |
+| 9-10 | 9 | 0 |
 <!-- END MATCH_EVAL_REPORT -->
 
 ## Local quickstart
