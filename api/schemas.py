@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
-from models import Role
+from models import AgentName, InteractionType, PairStatus, Role
 
 
 class InviteCreateRequest(BaseModel):
@@ -76,3 +76,73 @@ class ProposedPairResponse(BaseModel):
 class MatchRunResponse(BaseModel):
     dry_run: bool
     proposed_pairs: list[ProposedPairResponse]
+
+
+class AgendaResponse(BaseModel):
+    opening: str
+    talking_points: list[str]
+    action_items: list[str]
+
+
+class PairApproveRequest(BaseModel):
+    dry_run: bool = True
+
+
+class PairApproveResponse(BaseModel):
+    pair_id: int
+    status: PairStatus
+    dry_run: bool
+    emailed: bool
+    agenda: AgendaResponse
+
+
+class InteractionResponse(BaseModel):
+    type: InteractionType
+    payload: dict
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PairDetailResponse(BaseModel):
+    pair_id: int
+    mentor_id: int
+    mentor_name: str
+    mentee_id: int
+    mentee_name: str
+    status: PairStatus
+    match_rationale: str
+    created_at: datetime
+    interactions: list[InteractionResponse]
+
+
+class PairSummary(BaseModel):
+    pair_id: int
+    mentor_id: int
+    mentor_name: str
+    mentee_id: int
+    mentee_name: str
+    status: PairStatus
+    match_rationale: str
+    created_at: datetime
+
+
+class UnmatchedUserSummary(BaseModel):
+    user_id: int
+    name: str
+    role: Role
+
+
+class AgentRunSummary(BaseModel):
+    agent: AgentName
+    tokens: int | None
+    latency_ms: int | None
+    created_at: datetime
+
+
+class DashboardSummaryResponse(BaseModel):
+    counts: dict[str, int]
+    unmatched_users: list[UnmatchedUserSummary]
+    proposed_pairs: list[PairSummary]
+    stale_pairs: list[PairSummary]
+    recent_agent_runs: list[AgentRunSummary]

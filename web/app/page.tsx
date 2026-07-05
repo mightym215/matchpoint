@@ -13,6 +13,9 @@ export default function Home() {
       >
         Join with an invite code
       </Link>
+      <Link href="/dashboard" className="text-sm text-neutral-500 underline">
+        Coordinator dashboard
+      </Link>
     </main>
   );
 }
