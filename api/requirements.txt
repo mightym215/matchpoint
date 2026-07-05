@@ -1,7 +1,9 @@
 fastapi
 uvicorn[standard]
 sqlalchemy>=2.0
+alembic
 pydantic>=2
+email-validator
 psycopg2-binary
 anthropic
 python-dotenv
