@@ -59,3 +59,20 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class MatchRunRequest(BaseModel):
+    dry_run: bool = True
+
+
+class ProposedPairResponse(BaseModel):
+    pair_id: int | None
+    mentor_id: int
+    mentee_id: int
+    score: int
+    rationale: str
+
+
+class MatchRunResponse(BaseModel):
+    dry_run: bool
+    proposed_pairs: list[ProposedPairResponse]

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routes import auth, profiles
+from routes import agents, auth, profiles
 
 app = FastAPI(title="MatchPoint API")
 
@@ -15,6 +15,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(profiles.router)
+app.include_router(agents.router)
 
 
 @app.get("/health")
