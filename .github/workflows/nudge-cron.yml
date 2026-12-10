@@ -10,8 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger nudge agent
+        # Secrets are passed through env rather than written into the script,
+        # so their values are never interpolated into the shell command itself.
+        env:
+          API_URL: ${{ secrets.MATCHPOINT_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -sf -X POST "${{ secrets.MATCHPOINT_API_URL }}/agents/nudge/run" \
-            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}" \
+          # With no deployment configured there is nothing to nudge. Skip cleanly
+          # instead of failing every day on a curl to an empty URL.
+          if [ -z "$API_URL" ]; then
+            echo "MATCHPOINT_API_URL is not set, so there is no deployment to call. Skipping."
+            exit 0
+          fi
+          curl -sf -X POST "$API_URL/agents/nudge/run" \
+            -H "X-Cron-Secret: $CRON_SECRET" \
             -H "Content-Type: application/json" \
             -d '{"dry_run": false}'

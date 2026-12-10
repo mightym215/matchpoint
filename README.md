@@ -1,10 +1,12 @@
 # MatchPoint
 
+[![CI](https://github.com/mightym215/matchpoint/actions/workflows/ci.yml/badge.svg)](https://github.com/mightym215/matchpoint/actions/workflows/ci.yml)
+
 MatchPoint is a multi-agent mentorship platform for a ~40-person engineering
 scholars cohort. A matcher agent proposes mentor/mentee pairs from profile
 overlap and an LLM compatibility score, an agenda agent drafts a grounded
 first-meeting agenda once a coordinator approves a match, and a nudge agent
-checks in on pairs that have gone quiet — each logging its tool calls,
+checks in on pairs that have gone quiet. Each agent logs its tool calls,
 tokens, and latency so match quality can be measured, not just asserted.
 It's a portfolio project built to demonstrate real agentic patterns
 (orchestration, tool calling, structured outputs, evaluation) on boring,
@@ -15,18 +17,18 @@ provable infrastructure: FastAPI, PostgreSQL, Docker, and GitHub Actions CI.
 ```mermaid
 flowchart TB
     subgraph Frontend [Next.js]
-        Join["/join — invite + intake"]
-        Dash["/dashboard — coordinator"]
-        Detail["/pair/[id] — rationale + timeline"]
+        Join["/join: invite + intake"]
+        Dash["/dashboard: coordinator"]
+        Detail["/pair/[id]: rationale + timeline"]
     end
 
     subgraph API [FastAPI]
-        Routes["routes/ — auth, profiles, agents, pairs, dashboard"]
+        Routes["routes/: auth, profiles, agents, pairs, dashboard"]
         Orchestrator["agents/orchestrator.py"]
         Matcher["Matcher Agent"]
         Agenda["Agenda Agent"]
         Nudge["Nudge Agent"]
-        Notify["notify/ — email abstraction"]
+        Notify["notify/: email abstraction"]
         DB[(PostgreSQL)]
     end
 
@@ -62,7 +64,7 @@ flowchart TB
 ## Agentic design
 
 A single orchestrator (`api/agents/orchestrator.py`) is the only thing
-routes call into — it dispatches to three specialist agents, each of which
+routes call into. It dispatches to three specialist agents, each of which
 owns its own prompt, tool functions, and LLM calls. Adding a fourth agent
 means adding one dispatch function, not touching route handlers.
 
@@ -70,9 +72,9 @@ means adding one dispatch function, not touching route handlers.
 |---|---|---|
 | **Matcher** (`agents/matcher.py`) | `get_unmatched_users`, `get_profile`, `propose_pair` | Deterministically prefilters mentor/mentee candidates by availability overlap (keeps token cost sane), sends the survivors to the LLM in batches for a 1-10 compatibility score + rationale, then greedily assigns the best non-conflicting pairing. |
 | **Agenda** (`agents/agenda.py`) | `get_pair_context`, `send_email` | Once a coordinator approves a proposed pair, drafts a first-meeting agenda (opening, talking points, action items) grounded only in both profiles and the mentee's stated goals. |
-| **Nudge** (`agents/nudge.py`) | `get_stale_pairs`, `get_interaction_history`, `send_email` | Runs on a schedule, finds pairs with no logged activity in 30 days, and drafts a check-in referencing their actual history — never invented meetings. |
+| **Nudge** (`agents/nudge.py`) | `get_stale_pairs`, `get_interaction_history`, `send_email` | Runs on a schedule, finds pairs with no logged activity in 30 days, and drafts a check-in referencing their actual history, never invented meetings. |
 
-**Why no LangChain.** Every agent calls the Anthropic SDK directly — the
+**Why no LangChain.** Every agent calls the Anthropic SDK directly. The
 prompt, the tool functions, the JSON parsing, and the retry/validation logic
 are all plain Python, not a framework's abstraction over them. For three
 agents with different shapes (batch-score-and-rank, single-context-draft,
@@ -92,19 +94,19 @@ of the output.
 
 **Why dry-run by default.** Every agent that can email someone takes a
 `dry_run` flag that defaults to `True`. Coordinators explicitly opt into
-sending — via the dashboard's Approve button, or `dry_run: false` on the
-API — nothing goes out automatically. See the Guardrails in `CLAUDE.md`.
+sending, through the dashboard's Approve button or `dry_run: false` on the
+API. Nothing goes out automatically.
 
 **Observability.** Every agent run (matcher batch, agenda draft, nudge
 draft) writes a row to `agent_runs` with its input, output, token count, and
 latency. That table is what the dashboard's "Agent activity" panel reads,
-down to the full input/output trace behind each run — not a summary of it.
+down to the full input/output trace behind each run, not a summary of it.
 
 **Verified against a live run.** On 2026-07-05, a real matcher run against
 the live Claude API scored all 499 candidate pairs from 25 unmatched
 mentors × 26 unmatched mentees (post availability-prefilter), using
 226,680 tokens over ~14 minutes, and greedily assigned 25 non-conflicting
-proposed pairs — each with a rationale grounded in the actual profile data,
+proposed pairs, each with a rationale grounded in the actual profile data,
 inspectable end-to-end in the dashboard's Agent activity trace. That run is
 what's in the screenshot below.
 
@@ -112,7 +114,7 @@ what's in the screenshot below.
 
 `evals/match_eval.py` is the harness: it loads hand-labeled mentor/mentee
 pairs from `eval_labels`, runs the matcher's real scoring function
-(`score_candidates` — the same code path production matching uses, not a
+(`score_candidates`, the same code path production matching uses, not a
 separate eval-only implementation) against them, and reports accuracy
 against the labels, precision@{5,10,20}, and the score distribution. It
 writes `evals/reports/match_eval_latest.md` so every number here is
@@ -126,11 +128,11 @@ python -m evals.label_pairs --labeler "your name"  # hand-label ~50 pairs (inter
 python -m evals.match_eval                         # scores them, writes the report
 ```
 
-> This is an early run against a small initial label set (13 pairs) — enough
+> This is an early run against a small initial label set (13 pairs). That is enough
 > to prove the harness end-to-end, not yet enough for tight confidence
 > intervals. `precision@20` correctly reports `n/a` rather than silently
 > computing over fewer than 20 pairs (an early bug in `compute_metrics` did
-> exactly that — fixed once caught). More labels via `evals/label_pairs.py`
+> exactly that, fixed once caught). More labels via `evals/label_pairs.py`
 > narrow this further; this table is replaced by the real
 > `evals/reports/match_eval_latest.md` every time it's re-run.
 
@@ -158,7 +160,7 @@ Accuracy (score ≥ 6 predicts "good"): 69.2%
 ## Local quickstart
 
 ```bash
-git clone <this repo> && cd matchpoint
+git clone https://github.com/mightym215/matchpoint.git && cd matchpoint
 cp api/.env.example api/.env   # fill in ANTHROPIC_API_KEY at minimum
 docker-compose up --build
 ```
@@ -176,14 +178,14 @@ one needs a script):
 docker-compose exec api python -m scripts.seed_coordinator "Your Name" you@example.com
 ```
 
-That prints a bearer token — paste it into `/dashboard` to sign in as
+That prints a bearer token. Paste it into `/dashboard` to sign in as
 coordinator.
 
 ### Environment variables
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | Yes | — | Powers all three agents |
+| `ANTHROPIC_API_KEY` | Yes | none | Powers all three agents |
 | `ANTHROPIC_MODEL` | No | `claude-sonnet-4-6` | Swap models without touching code |
 | `DATABASE_URL` | No | `sqlite:///./matchpoint.db` locally, set by docker-compose otherwise | Postgres in docker-compose/prod |
 | `RESEND_API_KEY` | No | unset | If set, `notify/` sends via Resend |
@@ -193,7 +195,18 @@ coordinator.
 | `NEXT_PUBLIC_API_URL` (web) | No | `http://localhost:8000` | Baked into the frontend at build time |
 
 With neither `RESEND_API_KEY` nor `SMTP_HOST` set, `notify/` just logs the
-would-be send — the safe default for local dev and CI.
+would-be send, which is the safe default for local dev and CI.
+
+### Tests
+
+```bash
+pip install -r api/requirements-dev.txt
+pytest api/ evals/
+```
+
+43 tests cover the three agents, the orchestrator, auth, profiles, pairs,
+the dashboard, the notify layer, and the eval harness. They need no API key
+and run on every push in CI, along with ruff and the frontend build.
 
 ## Dashboard
 
@@ -213,9 +226,11 @@ as Docker services. To deploy:
    **GitHub Actions repo secrets** so `.github/workflows/nudge-cron.yml` can
    hit `/agents/nudge/run` daily. The nudge schedule is a GitHub Actions
    cron, not a Render cron job, so it isn't declared in `render.yaml`.
+   Until `MATCHPOINT_API_URL` is set, the scheduled job skips instead of
+   failing, since there is no deployment for it to call.
 
 Note: `NEXT_PUBLIC_API_URL` is inlined into the Next.js build at build
-time, not read at runtime — if the API's URL ever changes, trigger a manual
+time, not read at runtime. If the API's URL ever changes, trigger a manual
 redeploy of `matchpoint-web` afterwards so the new value gets baked in.
 Railway or Fly work the same way with their own equivalent of a Blueprint;
 the Dockerfiles in `api/` and `web/` are platform-agnostic.
