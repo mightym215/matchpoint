@@ -250,3 +250,7 @@ matchpoint/
   docker-compose.yml
   render.yaml
 ```
+
+## License
+
+[MIT](./LICENSE)
