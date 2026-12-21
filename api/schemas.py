@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
-from models import AgentName, InteractionType, PairStatus, Role
+from models import AgentName, CheckInStatus, InteractionType, PairStatus, Role
 
 
 class InviteCreateRequest(BaseModel):
@@ -143,10 +143,26 @@ class AgentRunSummary(BaseModel):
     created_at: datetime
 
 
+class CheckInSummary(BaseModel):
+    id: int
+    pair_id: int
+    mentor_name: str
+    mentee_name: str
+    subject: str
+    body: str
+    created_at: datetime
+
+
+class CheckInDecisionResponse(BaseModel):
+    id: int
+    status: CheckInStatus
+
+
 class DashboardSummaryResponse(BaseModel):
     counts: dict[str, int]
     unmatched_users: list[UnmatchedUserSummary]
     proposed_pairs: list[PairSummary]
+    waiting_check_ins: list[CheckInSummary]
     stale_pairs: list[PairSummary]
     recent_agent_runs: list[AgentRunSummary]
 
@@ -160,7 +176,7 @@ class NudgeResultResponse(BaseModel):
     pair_id: int
     subject: str
     body: str
-    emailed: bool
+    queued: bool
 
 
 class NudgeRunResponse(BaseModel):

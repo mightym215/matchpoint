@@ -3,8 +3,9 @@ check-in message grounded in their actual interaction history.
 
 Tools: get_stale_pairs, get_interaction_history, send_email (via notify/).
 Meant to run on a schedule (see .github/workflows/nudge-cron.yml) hitting
-POST /agents/nudge/run. Never emails, logs an interaction, or marks a pair
-stale unless dry_run=False is explicitly passed by the caller.
+POST /agents/nudge/run. The agent itself never emails anyone: with
+dry_run=False it saves each draft for a coordinator, who sends or dismisses it
+from the dashboard (send_check_in and dismiss_check_in below).
 """
 
 import json
@@ -17,7 +18,17 @@ from sqlalchemy.orm import Session
 
 from agents.agenda import PairContext, get_pair_context
 from llm.client import LLMClient, LLMUsage, get_client, parse_json_response
-from models import AgentName, AgentRun, Interaction, InteractionType, Pair, PairStatus, utcnow
+from models import (
+    AgentName,
+    AgentRun,
+    CheckIn,
+    CheckInStatus,
+    Interaction,
+    InteractionType,
+    Pair,
+    PairStatus,
+    utcnow,
+)
 from notify import send_email
 from notify.guard import PlainText
 
@@ -45,7 +56,7 @@ class NudgeResult:
     dry_run: bool
     subject: str
     body: str
-    emailed: bool
+    queued: bool
 
 
 @dataclass
@@ -62,7 +73,8 @@ def _as_utc(dt: datetime) -> datetime:
 
 def get_stale_pairs(db: Session, days: int = 30) -> list[Pair]:
     """Pairs in accepted/active status with no logged interaction (or, if
-    none, no time since creation) in the last `days` days."""
+    none, no time since creation) in the last `days` days. Pairs with a draft
+    already waiting, or one dismissed inside that window, are left alone."""
     cutoff = utcnow() - timedelta(days=days)
     candidates = (
         db.query(Pair).filter(Pair.status.in_([PairStatus.accepted, PairStatus.active])).all()
@@ -77,8 +89,20 @@ def get_stale_pairs(db: Session, days: int = 30) -> list[Pair]:
             .first()
         )
         last_activity = last_interaction.created_at if last_interaction else pair.created_at
-        if _as_utc(last_activity) < cutoff:
-            stale.append(pair)
+        if _as_utc(last_activity) >= cutoff:
+            continue
+        last_draft = (
+            db.query(CheckIn)
+            .filter(CheckIn.pair_id == pair.id)
+            .order_by(CheckIn.created_at.desc(), CheckIn.id.desc())
+            .first()
+        )
+        if last_draft and (
+            last_draft.status == CheckInStatus.waiting
+            or _as_utc(last_draft.decided_at or last_draft.created_at) >= cutoff
+        ):
+            continue
+        stale.append(pair)
     return stale
 
 
@@ -139,37 +163,25 @@ def run_nudge_agent(
                 AgentRun(
                     agent=AgentName.nudge,
                     input={"pair_id": pair.id, "days": days},
-                    output={"error": str(err)[:500], "emailed": False},
+                    output={"error": str(err)[:500], "queued": False},
                 )
             )
             db.commit()
             continue
 
         if not dry_run:
-            db.add(
-                Interaction(
-                    pair_id=pair.id,
-                    type=InteractionType.nudge_sent,
-                    payload={"subject": draft.subject, "body": draft.body},
-                )
-            )
-            pair.status = PairStatus.stale
+            db.add(CheckIn(pair_id=pair.id, subject=draft.subject, body=draft.body))
         db.add(
             AgentRun(
                 agent=AgentName.nudge,
                 input={"pair_id": pair.id, "days": days},
-                output={"subject": draft.subject, "body": draft.body, "emailed": not dry_run},
+                output={"subject": draft.subject, "body": draft.body, "queued": not dry_run},
                 tokens=usage.total_tokens,
                 latency_ms=usage.latency_ms,
             )
         )
-        # Save before sending. If anything later in this run fails, tomorrow's run
-        # still knows this pair was contacted and won't email them again.
+        # Save each pair on its own, so a failure later in the run can't undo it.
         db.commit()
-
-        if not dry_run:
-            send_email(context.mentor_email, draft.subject, draft.body)
-            send_email(context.mentee_email, draft.subject, draft.body)
 
         results.append(
             NudgeResult(
@@ -177,8 +189,49 @@ def run_nudge_agent(
                 dry_run=dry_run,
                 subject=draft.subject,
                 body=draft.body,
-                emailed=not dry_run,
+                queued=not dry_run,
             )
         )
 
     return NudgeRunResult(dry_run=dry_run, nudges=results)
+
+
+def _decide(db: Session, check_in_id: int, status: CheckInStatus, coordinator_id: int) -> CheckIn:
+    """Move a waiting check-in to its final state. The status is part of the
+    update itself, so two clicks at once can't both win."""
+    changed = (
+        db.query(CheckIn)
+        .filter(CheckIn.id == check_in_id, CheckIn.status == CheckInStatus.waiting)
+        .update({"status": status, "decided_at": utcnow(), "decided_by": coordinator_id})
+    )
+    check_in = db.query(CheckIn).filter(CheckIn.id == check_in_id).first()
+    if check_in is None:
+        raise LookupError("Check-in not found")
+    if not changed:
+        raise ValueError(f"This check-in was already {check_in.status.value}")
+    return check_in
+
+
+def send_check_in(db: Session, check_in_id: int, coordinator_id: int) -> CheckIn:
+    """Email a drafted check-in to both people. Only a coordinator gets here."""
+    check_in = _decide(db, check_in_id, CheckInStatus.sent, coordinator_id)
+    context = get_pair_context(db, check_in.pair_id)
+    db.add(
+        Interaction(
+            pair_id=check_in.pair_id,
+            type=InteractionType.nudge_sent,
+            payload={"subject": check_in.subject, "body": check_in.body},
+        )
+    )
+    db.query(Pair).filter(Pair.id == check_in.pair_id).update({"status": PairStatus.stale})
+    # Save before sending: a mail failure should never lead to a second email.
+    db.commit()
+    send_email(context.mentor_email, check_in.subject, check_in.body)
+    send_email(context.mentee_email, check_in.subject, check_in.body)
+    return check_in
+
+
+def dismiss_check_in(db: Session, check_in_id: int, coordinator_id: int) -> CheckIn:
+    check_in = _decide(db, check_in_id, CheckInStatus.dismissed, coordinator_id)
+    db.commit()
+    return check_in

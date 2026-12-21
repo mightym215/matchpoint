@@ -4,9 +4,10 @@ from sqlalchemy.orm import Session
 from agents.matcher import get_unmatched_users
 from db import get_db
 from deps import require_coordinator
-from models import AgentRun, Pair, PairStatus, Role, User
+from models import AgentRun, CheckIn, CheckInStatus, Pair, PairStatus, Role, User
 from schemas import (
     AgentRunSummary,
+    CheckInSummary,
     DashboardSummaryResponse,
     PairSummary,
     UnmatchedUserSummary,
@@ -36,6 +37,29 @@ def _pair_summaries(db: Session, status: PairStatus) -> list[PairSummary]:
             )
         )
     return summaries
+
+
+def _waiting_check_ins(db: Session) -> list[CheckInSummary]:
+    names = {user.id: user.name for user in db.query(User).all()}
+    rows = (
+        db.query(CheckIn, Pair)
+        .join(Pair, Pair.id == CheckIn.pair_id)
+        .filter(CheckIn.status == CheckInStatus.waiting)
+        .order_by(CheckIn.created_at)
+        .all()
+    )
+    return [
+        CheckInSummary(
+            id=check_in.id,
+            pair_id=pair.id,
+            mentor_name=names.get(pair.mentor_id, "Unknown"),
+            mentee_name=names.get(pair.mentee_id, "Unknown"),
+            subject=check_in.subject,
+            body=check_in.body,
+            created_at=check_in.created_at,
+        )
+        for check_in, pair in rows
+    ]
 
 
 @router.get("/summary", response_model=DashboardSummaryResponse)
@@ -69,6 +93,7 @@ def dashboard_summary(
         counts=counts,
         unmatched_users=unmatched_users,
         proposed_pairs=_pair_summaries(db, PairStatus.proposed),
+        waiting_check_ins=_waiting_check_ins(db),
         stale_pairs=_pair_summaries(db, PairStatus.stale),
         recent_agent_runs=[
             AgentRunSummary(
