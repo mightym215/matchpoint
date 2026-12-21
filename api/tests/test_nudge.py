@@ -1,6 +1,8 @@
 import json
 from datetime import timedelta
 
+import pytest
+
 from agents.nudge import get_stale_pairs, run_nudge_agent
 from models import (
     AgentRun,
@@ -171,3 +173,54 @@ def test_nudge_run_endpoint_requires_cron_secret_or_coordinator(client, coordina
 
     wrong_secret = client.post("/agents/nudge/run", json={}, headers={"X-Cron-Secret": "nope"})
     assert wrong_secret.status_code == 401
+
+
+class ScriptedClient:
+    """Answers each call with the next text, like a model having a bad day."""
+
+    def __init__(self, *texts):
+        self.texts = list(texts)
+
+    def complete(self, *, system, messages, max_tokens=1024):
+        return FakeLLMResult(self.texts.pop(0))
+
+
+GOOD = json.dumps({"subject": "Time to catch up?", "body": "Want to find a time this week?"})
+
+
+def test_one_bad_draft_does_not_repeat_or_block_other_check_ins(db_session, monkeypatch):
+    for _ in range(3):
+        _make_pair(db_session, created_at=utcnow() - timedelta(days=40))
+    sent = []
+    monkeypatch.setattr("agents.nudge.send_email", lambda to, subject, body: sent.append(to))
+
+    first = ScriptedClient(GOOD, '{"subject": "Hel', GOOD)
+    run_nudge_agent(db_session, dry_run=False, client=first)
+    assert len(sent) == 4, "the pairs before and after the bad draft both hear from us"
+
+    run_nudge_agent(db_session, dry_run=False, client=ScriptedClient(GOOD))
+    assert len(sent) == 6, "the next night only retries the pair that was skipped"
+    assert len(set(sent)) == 6, "nobody is emailed twice"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "   ",
+        "Log in at https://bad.example",
+        "Write to me@bad.example",
+        "<img src=x>",
+        "a" * 2000,
+    ],
+)
+def test_unsafe_drafts_are_never_sent(db_session, monkeypatch, body):
+    _make_pair(db_session, created_at=utcnow() - timedelta(days=40))
+    sent = []
+    monkeypatch.setattr("agents.nudge.send_email", lambda *args: sent.append(args))
+
+    client = ScriptedClient(json.dumps({"subject": "Hi", "body": body}))
+    result = run_nudge_agent(db_session, dry_run=False, client=client)
+
+    assert result.nudges == []
+    assert sent == []

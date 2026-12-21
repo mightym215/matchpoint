@@ -8,6 +8,7 @@ stale unless dry_run=False is explicitly passed by the caller.
 """
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -18,6 +19,9 @@ from agents.agenda import PairContext, get_pair_context
 from llm.client import LLMClient, LLMUsage, get_client, parse_json_response
 from models import AgentName, AgentRun, Interaction, InteractionType, Pair, PairStatus, utcnow
 from notify import send_email
+from notify.guard import PlainText
+
+logger = logging.getLogger("matchpoint.nudge")
 
 _SYSTEM_PROMPT = """You are drafting a brief check-in email for a mentor/mentee pair in a \
 university engineering scholars mentorship program whose pairing has gone quiet. Ground the \
@@ -31,8 +35,8 @@ No prose before or after the JSON."""
 
 
 class NudgeDraft(BaseModel):
-    subject: str
-    body: str
+    subject: PlainText
+    body: PlainText
 
 
 @dataclass
@@ -108,7 +112,7 @@ def generate_nudge(
         messages=[{"role": "user", "content": _build_prompt(context, history)}],
         max_tokens=400,
     )
-    draft = NudgeDraft(**parse_json_response(result.text))
+    draft = NudgeDraft.model_validate(parse_json_response(result.text))
     usage = LLMUsage(
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
@@ -126,12 +130,22 @@ def run_nudge_agent(
     for pair in stale_pairs:
         context = get_pair_context(db, pair.id)
         history = get_interaction_history(db, pair.id)
-        draft, usage = generate_nudge(context, history, client=client)
+        try:
+            draft, usage = generate_nudge(context, history, client=client)
+        except ValueError as err:
+            # One unusable draft must not cost every other pair their check-in.
+            logger.warning("Skipped nudge for pair %s: %s", pair.id, err)
+            db.add(
+                AgentRun(
+                    agent=AgentName.nudge,
+                    input={"pair_id": pair.id, "days": days},
+                    output={"error": str(err)[:500], "emailed": False},
+                )
+            )
+            db.commit()
+            continue
 
-        emailed = False
         if not dry_run:
-            send_email(context.mentor_email, draft.subject, draft.body)
-            send_email(context.mentee_email, draft.subject, draft.body)
             db.add(
                 Interaction(
                     pair_id=pair.id,
@@ -140,26 +154,31 @@ def run_nudge_agent(
                 )
             )
             pair.status = PairStatus.stale
-            emailed = True
-
         db.add(
             AgentRun(
                 agent=AgentName.nudge,
                 input={"pair_id": pair.id, "days": days},
-                output={"subject": draft.subject, "body": draft.body, "emailed": emailed},
+                output={"subject": draft.subject, "body": draft.body, "emailed": not dry_run},
                 tokens=usage.total_tokens,
                 latency_ms=usage.latency_ms,
             )
         )
+        # Save before sending. If anything later in this run fails, tomorrow's run
+        # still knows this pair was contacted and won't email them again.
+        db.commit()
+
+        if not dry_run:
+            send_email(context.mentor_email, draft.subject, draft.body)
+            send_email(context.mentee_email, draft.subject, draft.body)
+
         results.append(
             NudgeResult(
                 pair_id=pair.id,
                 dry_run=dry_run,
                 subject=draft.subject,
                 body=draft.body,
-                emailed=emailed,
+                emailed=not dry_run,
             )
         )
 
-    db.commit()
     return NudgeRunResult(dry_run=dry_run, nudges=results)

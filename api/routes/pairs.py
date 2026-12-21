@@ -34,7 +34,14 @@ def approve_pair(
     pair.status = PairStatus.accepted
     db.flush()
 
-    result = dispatch_agenda(db, pair_id=pair_id, dry_run=body.dry_run)
+    try:
+        result = dispatch_agenda(db, pair_id=pair_id, dry_run=body.dry_run)
+    except ValueError as err:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "The agenda draft wasn't usable, so nothing was sent. Try approving again.",
+        ) from err
 
     return PairApproveResponse(
         pair_id=pair_id,

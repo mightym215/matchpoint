@@ -95,7 +95,9 @@ of the output.
 **Why dry-run by default.** Every agent that can email someone takes a
 `dry_run` flag that defaults to `True`. Coordinators explicitly opt into
 sending, through the dashboard's Approve button or `dry_run: false` on the
-API. Nothing goes out automatically.
+API. The one exception is the nightly check-in job, which sends on its own
+(`nudge-cron.yml` passes `dry_run: false`). Every draft has to pass the checks
+in `api/notify/guard.py` first: no links, no markup, nothing empty.
 
 **Observability.** Every agent run (matcher batch, agenda draft, nudge
 draft) writes a row to `agent_runs` with its input, output, token count, and
