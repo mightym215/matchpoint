@@ -37,6 +37,12 @@ class InteractionType(enum.StrEnum):
     checkin_logged = "checkin_logged"
 
 
+class CheckInStatus(enum.StrEnum):
+    waiting = "waiting"
+    sent = "sent"
+    dismissed = "dismissed"
+
+
 class AgentName(enum.StrEnum):
     matcher = "matcher"
     agenda = "agenda"
@@ -117,6 +123,24 @@ class Interaction(Base):
     )
     payload: Mapped[dict] = mapped_column(JSONVariant, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CheckIn(Base):
+    """A check-in the nudge agent drafted. Nothing here is emailed until a
+    coordinator sends it."""
+
+    __tablename__ = "check_ins"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pair_id: Mapped[int] = mapped_column(ForeignKey("pairs.id"), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[CheckInStatus] = mapped_column(
+        Enum(CheckInStatus, name="check_in_status"), default=CheckInStatus.waiting
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class AgentRun(Base):

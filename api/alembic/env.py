@@ -12,14 +12,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from db import DATABASE_URL  # noqa: E402
 from models import Base  # noqa: E402
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
-database_url = os.getenv("DATABASE_URL", "sqlite:///./matchpoint.db")
-config.set_main_option("sqlalchemy.url", database_url)
+# A % in a password would otherwise be read as config syntax.
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

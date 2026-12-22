@@ -50,7 +50,7 @@ def run_nudge(
         dry_run=result.dry_run,
         nudges=[
             NudgeResultResponse(
-                pair_id=n.pair_id, subject=n.subject, body=n.body, emailed=n.emailed
+                pair_id=n.pair_id, subject=n.subject, body=n.body, queued=n.queued
             )
             for n in result.nudges
         ],

@@ -95,7 +95,10 @@ of the output.
 **Why dry-run by default.** Every agent that can email someone takes a
 `dry_run` flag that defaults to `True`. Coordinators explicitly opt into
 sending, through the dashboard's Approve button or `dry_run: false` on the
-API. Nothing goes out automatically.
+API. Nothing goes out automatically: the nightly check-in job only drafts, and
+each draft waits on the dashboard until a coordinator sends or dismisses it.
+Drafts also have to pass the checks in `api/notify/guard.py`: no links, no
+markup, nothing empty.
 
 **Observability.** Every agent run (matcher batch, agenda draft, nudge
 draft) writes a row to `agent_runs` with its input, output, token count, and
@@ -204,7 +207,7 @@ pip install -r api/requirements-dev.txt
 pytest api/ evals/
 ```
 
-43 tests cover the three agents, the orchestrator, auth, profiles, pairs,
+59 tests cover the three agents, the orchestrator, auth, profiles, pairs,
 the dashboard, the notify layer, and the eval harness. They need no API key
 and run on every push in CI, along with ruff and the frontend build.
 

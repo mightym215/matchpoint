@@ -15,6 +15,7 @@ from agents.matcher import ProfileSnapshot, get_profile
 from llm.client import LLMClient, LLMUsage, get_client, parse_json_response
 from models import AgentName, AgentRun, Interaction, InteractionType, Pair, User
 from notify import send_email
+from notify.guard import PlainText
 
 _SYSTEM_PROMPT = """You are drafting a first-meeting agenda for a mentor and mentee in a \
 university engineering scholars mentorship program. Ground every item in the mentee's \
@@ -40,9 +41,9 @@ class PairContext(BaseModel):
 
 
 class Agenda(BaseModel):
-    opening: str
-    talking_points: list[str] = Field(min_length=1)
-    action_items: list[str] = Field(min_length=1)
+    opening: PlainText
+    talking_points: list[PlainText] = Field(min_length=1)
+    action_items: list[PlainText] = Field(min_length=1)
 
 
 @dataclass
@@ -97,7 +98,7 @@ def _build_prompt(context: PairContext) -> str:
 
 
 def _parse_agenda(text: str) -> Agenda:
-    return Agenda(**parse_json_response(text))
+    return Agenda.model_validate(parse_json_response(text))
 
 
 def generate_agenda(

@@ -116,3 +116,32 @@ def test_approve_unknown_pair_404s(client, coordinator):
         "/pairs/999/approve", json={}, headers={"Authorization": f"Bearer {token}"}
     )
     assert resp.status_code == 404
+
+
+def test_unusable_agenda_sends_nothing_and_can_be_retried(
+    client, coordinator, db_session, monkeypatch
+):
+    class LinkClient:
+        def complete(self, *, system, messages, max_tokens=1024):
+            agenda = {
+                "opening": "Confirm your password at https://bad.example",
+                "talking_points": ["Goals"],
+                "action_items": ["Meet"],
+            }
+            return FakeLLMResult(json.dumps(agenda))
+
+    sent = []
+    monkeypatch.setattr("agents.agenda.send_email", lambda to, subject, body: sent.append(to))
+    monkeypatch.setattr("agents.agenda.get_client", lambda: LinkClient())
+    pair = _make_proposed_pair(db_session)
+    _, token = coordinator
+    headers = {"Authorization": f"Bearer {token}"}
+
+    bad = client.post(f"/pairs/{pair.id}/approve", json={"dry_run": False}, headers=headers)
+    assert bad.status_code == 502
+    assert sent == []
+
+    monkeypatch.setattr("agents.agenda.get_client", lambda: FakeAgendaClient())
+    good = client.post(f"/pairs/{pair.id}/approve", json={"dry_run": False}, headers=headers)
+    assert good.status_code == 200
+    assert len(sent) == 2

@@ -30,6 +30,16 @@ type PairSummary = {
   created_at: string;
 };
 
+type CheckIn = {
+  id: number;
+  pair_id: number;
+  mentor_name: string;
+  mentee_name: string;
+  subject: string;
+  body: string;
+  created_at: string;
+};
+
 type AgentRunSummary = {
   id: number;
   agent: string;
@@ -44,6 +54,7 @@ type DashboardSummary = {
   counts: Record<string, number>;
   unmatched_users: UnmatchedUser[];
   proposed_pairs: PairSummary[];
+  waiting_check_ins: CheckIn[];
   stale_pairs: PairSummary[];
   recent_agent_runs: AgentRunSummary[];
 };
@@ -77,6 +88,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(false);
   const [runningMatch, setRunningMatch] = useState(false);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [decidingId, setDecidingId] = useState<number | null>(null);
   const [expandedRunId, setExpandedRunId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -176,6 +188,25 @@ export default function DashboardPage() {
     } finally {
       setApprovingId(null);
     }
+  }
+
+  async function handleCheckIn(id: number, decision: "send" | "dismiss") {
+    if (!token) return;
+    setDecidingId(id);
+    setError(null);
+    let problem: string | null = null;
+    try {
+      const res = await fetch(`${API_URL}/check-ins/${id}/${decision}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) problem = (await res.json().catch(() => null))?.detail ?? "That didn't work";
+    } catch (err) {
+      problem = err instanceof Error ? err.message : "Something went wrong";
+    }
+    await fetchSummary(token);
+    if (problem) setError(problem);
+    setDecidingId(null);
   }
 
   if (!token) {
@@ -293,6 +324,48 @@ export default function DashboardPage() {
                     <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
                       {pair.match_rationale}
                     </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <h2 className="text-xl font-semibold">Check-ins waiting for you</h2>
+            {summary.waiting_check_ins.length === 0 ? (
+              <p className="text-sm text-neutral-500">
+                Nothing to review. Drafts show up here when a pair goes quiet.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {summary.waiting_check_ins.map((c) => (
+                  <li
+                    key={c.id}
+                    className="rounded border border-neutral-300 p-4 dark:border-neutral-700"
+                  >
+                    <Link href={`/pair/${c.pair_id}`} className="font-medium hover:underline">
+                      {c.mentor_name} &rarr; {c.mentee_name}
+                    </Link>
+                    <p className="mt-3 text-sm font-medium">{c.subject}</p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
+                      {c.body}
+                    </p>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        onClick={() => handleCheckIn(c.id, "send")}
+                        disabled={decidingId === c.id}
+                        className="rounded bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                      >
+                        Send to both
+                      </button>
+                      <button
+                        onClick={() => handleCheckIn(c.id, "dismiss")}
+                        disabled={decidingId === c.id}
+                        className="rounded border border-neutral-300 px-3 py-1.5 text-sm font-medium transition-colors hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

@@ -25,4 +25,4 @@ jobs:
           curl -sf -X POST "$API_URL/agents/nudge/run" \
             -H "X-Cron-Secret: $CRON_SECRET" \
             -H "Content-Type: application/json" \
-            -d '{"dry_run": false}'
+            -d '{"dry_run": false}' # saves drafts for a coordinator to send, emails nobody

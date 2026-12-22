@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routes import agents, auth, dashboard, evals, pairs, profiles
+from routes import agents, auth, check_ins, dashboard, evals, pairs, profiles
 
 app = FastAPI(title="MatchPoint API")
 
@@ -17,6 +17,7 @@ app.include_router(auth.router)
 app.include_router(profiles.router)
 app.include_router(agents.router)
 app.include_router(pairs.router)
+app.include_router(check_ins.router)
 app.include_router(dashboard.router)
 app.include_router(evals.router)
 
