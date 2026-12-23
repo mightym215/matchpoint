@@ -2,15 +2,28 @@
 
 [![CI](https://github.com/mightym215/matchpoint/actions/workflows/ci.yml/badge.svg)](https://github.com/mightym215/matchpoint/actions/workflows/ci.yml)
 
-MatchPoint is a multi-agent mentorship platform for a ~40-person engineering
-scholars cohort. A matcher agent proposes mentor/mentee pairs from profile
-overlap and an LLM compatibility score, an agenda agent drafts a grounded
-first-meeting agenda once a coordinator approves a match, and a nudge agent
-checks in on pairs that have gone quiet. Each agent logs its tool calls,
-tokens, and latency so match quality can be measured, not just asserted.
-It's a portfolio project built to demonstrate real agentic patterns
-(orchestration, tool calling, structured outputs, evaluation) on boring,
-provable infrastructure: FastAPI, PostgreSQL, Docker, and GitHub Actions CI.
+**Three AI agents that run a mentorship program, with a person approving every match and every email.**
+
+Matching mentors and students by hand is slow, and pairs go quiet without anyone noticing. MatchPoint is built for a scholars program of about 40 people:
+
+- **The matcher** scores every pair whose schedules overlap and explains each match it proposes
+- **The agenda agent** plans a first meeting from both people's goals, once a coordinator approves the pair
+- **The nudge agent** spots pairs that have gone quiet and drafts a check in
+
+Every run is saved with what the agent saw, what it answered, and what it cost, so you can see why a pair was chosen. It runs on FastAPI, PostgreSQL, Next.js, and Docker, with no agent framework.
+
+![Coordinator dashboard with counts for each stage and a list of proposed pairs, each with a reason and an Approve button](docs/screenshots/dashboard.png)
+
+## When things go wrong
+
+| What fails | What happens |
+|---|---|
+| The model returns a broken draft | That pair is skipped and logged. Everyone else's drafts are already saved. |
+| A draft has links, markup, or nothing in it | It never reaches the queue |
+| Two people click send on the same check in | Only one goes out |
+| The agenda draft isn't usable | The match stays unapproved, nothing is sent, and the coordinator can try again |
+
+[Turncoat](https://github.com/mightym215/turncoat) found the first two by standing in for the model and misbehaving on purpose. Before the [fix](https://github.com/mightym215/matchpoint/pull/1), one broken draft could make the same people get emailed twice.
 
 ## Architecture
 
@@ -111,7 +124,7 @@ mentors × 26 unmatched mentees (post availability-prefilter), using
 226,680 tokens over ~14 minutes, and greedily assigned 25 non-conflicting
 proposed pairs, each with a rationale grounded in the actual profile data,
 inspectable end-to-end in the dashboard's Agent activity trace. That run is
-what's in the screenshot below.
+what's in the screenshot above.
 
 ## Evaluation
 
@@ -210,10 +223,6 @@ pytest api/ evals/
 59 tests cover the three agents, the orchestrator, auth, profiles, pairs,
 the dashboard, the notify layer, and the eval harness. They need no API key
 and run on every push in CI, along with ruff and the frontend build.
-
-## Dashboard
-
-![Coordinator dashboard](docs/screenshots/dashboard.png)
 
 ## Deployment
 
